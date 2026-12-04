@@ -2,6 +2,12 @@
 """Split a logo SVG into one SVG per fill colour and report what is in each layer.
 
   python3 svg_layers.py logo.svg [--width MM] [--plate MM] [--relief MM] [--out DIR]
+                        [--base rounded --margin MM --corner MM --base-colour #rrggbb] [--separate]
+
+--base rounded adds a rounded-rectangle plate under the whole logo (margin around it), for a
+logo without a background of its own: the logo then becomes raised relief on that plate.
+--separate keeps the relief a body of its own (two bodies), so a slicer can give plate and logo
+their own filament colour; export as 3MF.
 
 Writes <outdir>/layer-0.svg (the back-most colour: usually the background plate),
 layer-1.svg, ... and fg.svg (every layer except layer 0 together). Each keeps the
@@ -20,6 +26,33 @@ def tag(e): return e.tag.split("}")[-1]
 def num(v, d=0.0):
     m = re.match(r"\s*(-?[\d.]+(?:e-?\d+)?)", str(v or "")) ; return float(m.group(1)) if m else d
 
+def parse_transform(t):
+    """SVG transform list -> affine (a, b, c, d, e, f) as in matrix(a b c d e f)."""
+    M = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    for name, args in re.findall(r"(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)", t or ""):
+        v = [float(x) for x in re.findall(r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", args)]
+        if name == "matrix": N = tuple(v[:6])
+        elif name == "translate": N = (1, 0, 0, 1, v[0], v[1] if len(v) > 1 else 0)
+        elif name == "scale": N = (v[0], 0, 0, v[1] if len(v) > 1 else v[0], 0, 0)
+        elif name == "rotate":
+            a = math.radians(v[0]); c, s_ = math.cos(a), math.sin(a)
+            cx, cy = (v[1], v[2]) if len(v) > 2 else (0, 0)
+            N = (c, s_, -s_, c, cx - c * cx + s_ * cy, cy - s_ * cx - c * cy)
+        elif name == "skewX": N = (1, 0, math.tan(math.radians(v[0])), 1, 0, 0)
+        else: N = (1, math.tan(math.radians(v[0])), 0, 1, 0, 0)
+        M = mul(M, N)
+    return M
+
+def mul(A, B):
+    a, b, c, d, e, f = A; g, h, i, j, k, l = B
+    return (a*g + c*h, b*g + d*h, a*i + c*j, b*i + d*j, a*k + c*l + e, b*k + d*l + f)
+
+def apply(M, pt):
+    return (M[0]*pt[0] + M[2]*pt[1] + M[4], M[1]*pt[0] + M[3]*pt[1] + M[5])
+
+IDENT = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+XF = {}   # element -> its full transform (parents included)
+
 def fill_of(e, inherited):
     f = e.get("fill")
     st = dict(kv.split(":", 1) for kv in (e.get("style") or "").replace(" ", "").split(";") if ":" in kv)
@@ -27,6 +60,12 @@ def fill_of(e, inherited):
     return (f or inherited or "#000000").lower()
 
 def area(e):
+    a, info = _area(e)
+    M = XF.get(e, IDENT)
+    det = abs(M[0] * M[3] - M[1] * M[2])
+    return (None if a is None else a * det), info
+
+def _area(e):
     t = tag(e)
     if t == "rect":
         w, h = num(e.get("width")), num(e.get("height"))
@@ -59,6 +98,10 @@ def area(e):
     return None, {}
 
 def shape_points(e):
+    M = XF.get(e, IDENT)
+    return [apply(M, p) for p in _shape_points(e)]
+
+def _shape_points(e):
     t = tag(e)
     if t == "rect":
         x, y, w, h = num(e.get("x")), num(e.get("y")), num(e.get("width")), num(e.get("height")); return [(x, y), (x + w, y + h)]
@@ -141,17 +184,30 @@ def main():
     root = ET.parse(src).getroot()
     vb = [num(v) for v in (root.get("viewBox") or f"0 0 {num(root.get('width'))} {num(root.get('height'))}").replace(",", " ").split()]
     layers, order = {}, []
-    def walk(e, inh):
+    def walk(e, inh, M):
         f = fill_of(e, inh) if tag(e) != "svg" else inh
+        M = mul(M, parse_transform(e.get("transform"))) if tag(e) != "svg" else M
         if tag(e) in SHAPES and f != "none":
             if f not in layers: layers[f] = []; order.append(f)
+            XF[e] = M
             layers[f].append(e)
-        for c in e: walk(c, f)
-    walk(root, None)
+        for c in e: walk(c, f, M)
+    walk(root, None, IDENT)
+    if opt("--base", "") == "rounded":
+        # A plate under everything: the logo's own outline box plus a margin, with round corners.
+        kk = float(opt("--width", vb[2])) / vb[2]
+        pts = [pt for f in order for e in layers[f] for pt in shape_points(e)]
+        m = float(opt("--margin", 6)) / kk; rc = float(opt("--corner", float(opt("--margin", 6)) * 1.5)) / kk
+        x0, y0 = min(p[0] for p in pts) - m, min(p[1] for p in pts) - m
+        x1, y1 = max(p[0] for p in pts) + m, max(p[1] for p in pts) + m
+        base = ET.Element(f"{{{NS}}}rect", {"x": f"{x0:g}", "y": f"{y0:g}", "width": f"{x1-x0:g}", "height": f"{y1-y0:g}",
+                                           "rx": f"{min(rc, (x1-x0)/2, (y1-y0)/2):g}", "fill": opt("--base-colour", "#ffffff")})
+        bf = "base:" + opt("--base-colour", "#ffffff")
+        layers[bf] = [base]; order.insert(0, bf)
     def rounded_rect_to_path(e):
         """SolidCraft's SVG import drops rx/ry on <rect>: hand it a path with arcs instead."""
         if tag(e) != "rect": return e
-        a, info = area(e); r = info["r"]
+        a, info = _area(e); r = info["r"]
         if r <= 0: return e
         x, y, w, h = info["x"], info["y"], info["w"], info["h"]
         d = (f"M {x+r:g} {y:g} H {x+w-r:g} A {r:g} {r:g} 0 0 1 {x+w:g} {y+r:g} V {y+h-r:g} "
@@ -159,9 +215,16 @@ def main():
              f"V {y+r:g} A {r:g} {r:g} 0 0 1 {x+r:g} {y:g} Z")
         return ET.Element(f"{{{NS}}}path", {"d": d, "fill": e.get("fill", "#000")})
     def write(name, elems):
-        elems = [rounded_rect_to_path(e) for e in elems]
         r = ET.Element(f"{{{NS}}}svg", {"viewBox": " ".join(f"{v:g}" for v in vb)})
-        for e in elems: r.append(e)
+        for e in elems:
+            M = XF.get(e, IDENT)
+            src = rounded_rect_to_path(e)
+            c = ET.Element(src.tag, {k: v for k, v in src.attrib.items() if k != "transform"})
+            if M != IDENT:
+                g = ET.SubElement(r, f"{{{NS}}}g", {"transform": "matrix(" + " ".join(f"{v:.6g}" for v in M) + ")"})
+                g.append(c)
+            else:
+                r.append(c)
         ET.ElementTree(r).write(os.path.join(out, name)); return os.path.join(out, name)
     rep = {"viewBox": vb, "size_mm": [vb[2], vb[3]], "layers": []}
     for i, f in enumerate(order):
@@ -202,7 +265,11 @@ def main():
         relief = [{"command": "sketch.create", "params": {"plane": {"origin": [0, 0, "plaat_dikte"], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}, "name": "Relief"}},
                   ins(rep["fg_file"]), {"command": "sketch.finish", "params": {}},
                   {"command": "solid.extrude", "params": {"distance": "relief_hoogte", "operation": "join", "name": "Relief"}}]
-        exp2 = {"bodies": 1, "tol": 0.003, "bbox": {"min": [min(ax0, bx0), min(ay0, by0), 0], "max": [max(ax1, bx1), max(ay1, by1), t + rh]}}
+        sep = "--separate" in sys.argv
+        if sep:
+            relief[-1]["params"].update({"operation": "new", "body_name": "Logo"})
+        exp2 = {"tol": 0.003, "bbox": {"min": [min(ax0, bx0), min(ay0, by0), 0], "max": [max(ax1, bx1), max(ay1, by1), t + rh]}}
+        if not sep: exp2["bodies"] = 1   # with --separate: the plate plus one body per loose logo part
         if v1 is not None and afg is not None: exp2["volume_mm3"] = round(v1 + afg * k * k * rh, 2)
         rep["step2_batch"] = {"commands": relief, "expect": exp2}
         if v1 is not None and afg is not None:

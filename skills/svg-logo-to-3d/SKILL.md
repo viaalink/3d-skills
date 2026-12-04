@@ -46,6 +46,13 @@ options the task gives; add `--width <mm>` only when the user names a width (wit
 python3 <skill folder>/scripts/svg_layers.py logo.svg --plate 4 --relief 2
 ```
 
+Options the task may ask for:
+- `--base rounded --margin 6 [--corner 9] [--base-colour #ffffff]`: for a logo **without a background
+  of its own**: a rounded plate under the whole logo (margin in mm), the logo raised on it.
+- `--separate`: the logo stays separate from the plate (the plate plus one body per loose logo
+  part), so a slicer such as Bambu Studio can give plate and logo their own filament colour.
+  Then export `.3mf` in step 6 as well; the relief check has no body count.
+
 It prints JSON with `layers` (fill colour, shapes, area per layer), `step1_batch`,
 `step2_batch` and `step3_check_parameters`. Tell the user in two lines what it found:
 which colour is the plate and which shapes become relief, with the `type` and `area_mm2` the
@@ -66,7 +73,8 @@ Again `"expectation": {"ok": true}`, still 1 body.
 **6. Save and export** (absolute paths, in the work folder):
 - `save` `{"path": "<folder>/<name>-3d.sc"}`
 - `execute` `{"command": "file.export", "params": {"path": "<folder>/<name>-3d.stl"}}`
-- the same with `.step`
+- the same with `.step` (and `.3mf` when `--separate` was used: keeps the parts apart for a
+  multi-colour print)
 
 **7. Report** to the user, short:
 parameters and values · volume · size (X × Y × Z mm) · result of the parameter test ·
@@ -74,6 +82,8 @@ the three file paths · anything that did not come out right.
 
 ## What the script handles (and why)
 
+- Group and element `transform`s (translate, scale, rotate, matrix) are applied: the layer files carry
+  them, and areas and the expected bounding box include them.
 - SVG y runs down. Every insert uses `align: "center"` with `at` at the sheet's middle, so the
   sheet lands on X/Y 0..width whatever the viewBox origin is.
 - `<rect rx>` loses its rounded corners in SolidCraft's SVG import; the script rewrites it as a
@@ -86,8 +96,9 @@ the three file paths · anything that did not come out right.
 
 ## When it does not fit
 
-- **One colour only** (no background): `step1_batch` extrudes the logo itself as the plate;
-  there is no `step2_batch`, and step 5 only changes `plaat_dikte`. Say so in the report.
+- **One colour only** (no background): without `--base`, `step1_batch` extrudes the logo itself as
+  the plate; there is no `step2_batch`, and step 5 only changes `plaat_dikte`. A logo made of loose
+  parts then becomes loose pieces: use `--base rounded` for one printable object.
 - **Relief shapes that overlap each other**: their areas are summed, so the expected volume is
   too high; report the measured volume and say the shapes overlap.
 - **Text (`<text>`)** becomes sketch text and **gradients/strokes** are ignored: ask for the

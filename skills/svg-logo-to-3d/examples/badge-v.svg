@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100mm" height="100mm">
+  <!-- Badge: rounded square 100 x 100, corner radius 15 -->
+  <rect x="0" y="0" width="100" height="100" rx="15" ry="15" fill="#5b2ee0"/>
+  <!-- Letter V as one closed polygon -->
+  <polygon points="20,22 36,22 50,62 64,22 80,22 58,80 42,80" fill="#ffffff"/>
+  <!-- Round dot top right -->
+  <circle cx="82" cy="82" r="8" fill="#22d3ee"/>
+</svg>

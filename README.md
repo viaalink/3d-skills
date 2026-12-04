@@ -13,6 +13,7 @@ Made by [Viaalink](https://viaalink.com). Separate from the [Viaalink product sk
 | Skill | Tool | What it does |
 | :--- | :--- | :--- |
 | [`svg-logo-to-3d`](skills/svg-logo-to-3d/SKILL.md) | SolidCraft | Turns an SVG logo into a parametric 3D plate: background colour as the plate, the other colours as raised relief, STL, STEP and 3MF export. With `--base rounded --separate` it adds a plate behind a one-colour logo and keeps the logo as its own bodies, ready for a two-colour print. |
+| [`svg-logo-to-blender`](skills/svg-logo-to-blender/SKILL.md) | Blender | Turns any SVG logo into a clean 3D object in its own colours: a `.blend` scene, a GLB for the web and a still or a turning video with a transparent background. |
 | [`svg-logo-to-blender-flight`](skills/svg-logo-to-blender-flight/SKILL.md) | Blender | Turns a two-winged SVG logo (a butterfly, a bird) into a 3D model that flaps its wings in a seamless loop, rendered as a transparent WebM, an MP4 and a GIF for a website. |
 
 ![Badge](docs/badge-v.gif) ![Ring](docs/ring.gif) ![Leaf](docs/blad.gif)
@@ -74,18 +75,17 @@ cp -r 3d-skills/skills/* ~/.hermes/skills/creative/
    --plate 4 --relief 2. File names: logo-3d.
    ```
 
-## Run `svg-logo-to-blender-flight`
+## Run the Blender skills
 
 Needs Blender 4.2 or newer and ffmpeg; no MCP server. Load only a terminal and file access:
 
 ```bash
 hermes chat -m bonsai-2.5-27b --provider <your llama.cpp provider> \
-  -s svg-logo-to-blender-flight -t terminal,file
+  -s svg-logo-to-blender,svg-logo-to-blender-flight -t terminal,file
 ```
 
 ```
-Use the skill svg-logo-to-blender-flight. Work folder: /path/to/work. Logo: logo.svg.
-Make it fly and encode it for the website.
+Here is my logo: /path/to/work/logo.svg. I want it in 3D for my website.
 ```
 
 ## Develop

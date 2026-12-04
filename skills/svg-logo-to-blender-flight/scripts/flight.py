@@ -7,7 +7,8 @@
 The logo's loose parts are split into a left and a right wing by which side of the
 centre line they lie on. Each wing is extruded (with a small rounded rim), parented
 to a hinge on the centre line, and flaps about it in a seamless loop while the whole
-mark bobs and tilts a little. Output in DIR:
+mark bobs and tilts a little. Fill colours set in CSS (<style>), in a style attribute
+or as fill= are all read, and shapes are always filled. Output in DIR:
 
   flight.blend        the scene, ready to open and tweak
   preview.png         one still at a mid-flap frame (always rendered)
@@ -43,12 +44,101 @@ PREVIEW_ONLY = "--preview-only" in argv
 os.makedirs(OUT, exist_ok=True)
 
 
+import xml.etree.ElementTree as ET
+
+NAMED = {"black": "#000000", "white": "#ffffff", "red": "#ff0000", "green": "#008000", "blue": "#0000ff",
+         "currentcolor": "#000000"}
+SHAPES = {"path", "rect", "circle", "ellipse", "polygon", "polyline", "line"}
+
+
+def norm_colour(v):
+    v = (v or "").strip().lower()
+    if v in NAMED:
+        return NAMED[v]
+    if re.fullmatch(r"#[0-9a-f]{3}", v):
+        return "#" + "".join(c * 2 for c in v[1:])
+    if re.fullmatch(r"#[0-9a-f]{6}", v):
+        return v
+    m = re.fullmatch(r"rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)", v)
+    if m:
+        return "#" + "".join(f"{int(x):02x}" for x in m.groups())
+    return None if v in ("", "inherit") else ("none" if v in ("none", "transparent") else None)
+
+
+def normalise_svg(path, out):
+    """Write a copy where every shape carries its computed fill as an attribute (CSS <style>
+    rules outside @media, style="", fill=, inherited from groups), so Blender's importer
+    fills it. Returns the copy's path and the fills in document order."""
+    ET.register_namespace("", "http://www.w3.org/2000/svg")
+    tree = ET.parse(path)
+    root = tree.getroot()
+    tag = lambda e: e.tag.split("}")[-1]
+    css = ""
+    for e in root.iter():
+        if tag(e) == "style" and e.text:
+            css += e.text
+    while "@media" in css:                       # drop @media blocks (dark mode etc.)
+        i = css.index("@media"); j = css.index("{", i); d = 0
+        for k in range(j, len(css)):
+            d += {"{": 1, "}": -1}.get(css[k], 0)
+            if d == 0:
+                break
+        css = css[:i] + css[k + 1:]
+    rules = []
+    for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        m = re.search(r"(?:^|;)\s*fill\s*:\s*([^;]+)", body)
+        if m:
+            for one in sel.split(","):
+                rules.append((one.strip(), m.group(1).strip()))
+
+    def own_fill(e):
+        st = dict(kv.split(":", 1) for kv in (e.get("style") or "").split(";") if ":" in kv)
+        st = {k.strip(): v.strip() for k, v in st.items()}
+        if "fill" in st:
+            return st["fill"]
+        hit = None
+        for sel, val in rules:
+            if sel == tag(e) or (sel.startswith(".") and sel[1:] in (e.get("class") or "").split()) \
+                    or (sel.startswith("#") and sel[1:] == e.get("id")):
+                hit = val
+        return hit if hit is not None else e.get("fill")
+
+    fills = []
+
+    def walk(e, inherited):
+        f = own_fill(e)
+        here = norm_colour(f) if f is not None else None
+        cur = here or inherited
+        if tag(e) in SHAPES:
+            fill = cur or "#000000"              # SVG's default fill is black
+            if fill != "none":
+                e.set("fill", fill)
+                if e.get("style"):
+                    e.set("style", re.sub(r"fill\s*:[^;]*;?", "", e.get("style")))
+                fills.append(fill)
+        for c in list(e):
+            walk(c, cur)
+
+    walk(root, None)
+    for e in list(root.iter()):
+        for c in list(e):
+            if tag(c) == "style":
+                e.remove(c)
+    root.attrib.pop("fill", None)
+    tree.write(out)
+    return out, fills
+
+
+SVG_IN = SVG
+SVG, FILLS = normalise_svg(SVG_IN, os.path.join(OUT, "logo-normalised.svg"))
+
+
 def svg_colour():
     given = opt("--colour", "")
     if given:
         return given
-    fills = re.findall(r'fill[=:]\s*"?(#[0-9a-fA-F]{6})', open(SVG).read())
-    return max(set(fills), key=fills.count) if fills else "#e04a46"
+    solid = [f for f in FILLS if f not in ("none", "#ffffff")] or FILLS
+    return max(set(solid), key=solid.count) if solid else "#e04a46"
 
 
 def srgb_to_linear(c):
@@ -75,6 +165,8 @@ bpy.context.view_layer.objects.active = curves[0]
 if len(curves) > 1:
     bpy.ops.object.join()
 logo = bpy.context.view_layer.objects.active
+logo.data.dimensions = "2D"
+logo.data.fill_mode = "BOTH"                       # a filled shape, never just its outline
 k = 100.0 / logo.dimensions.x                      # 100 mm wide, in Blender units of 1 mm
 logo.data.extrude = DEPTH / 2 / k
 logo.data.bevel_depth = min(0.8, DEPTH / 6) / k
@@ -102,8 +194,13 @@ bpy.ops.object.mode_set(mode="OBJECT")
 parts = [o for o in bpy.context.selected_objects]
 cx = 0.0
 left, right = [], []
+crossing = []
 for p in parts:
-    centre = sum((p.matrix_world @ Vector(c) for c in p.bound_box), Vector()) / 8
+    pts = [p.matrix_world @ Vector(c) for c in p.bound_box]
+    centre = sum(pts, Vector()) / 8
+    lo, hi = min(v.x for v in pts), max(v.x for v in pts)
+    if lo < cx - 2.0 and hi > cx + 2.0:            # this part runs across the centre line
+        crossing.append(p.name)
     (left if centre.x < cx else right).append(p)
 
 
@@ -250,6 +347,7 @@ report = {
     "svg": SVG,
     "colour": "#" + hexc,
     "parts": {"left": len(left), "right": len(right)},
+    "parts_across_centre": len(crossing),
     "logo_mm": [100.0, round(100.0 * (max(wing_l.dimensions.y, wing_r.dimensions.y)) / 100.0, 2), DEPTH],
     "flap_deg": FLAP, "flaps_per_loop": FLAPS, "fps": FPS, "frames": FRAMES, "seconds": SECONDS,
     "size_px": SIZE, "device": scene.cycles.device,

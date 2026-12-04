@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Blender 4.2 or newer (tested on 5.3, Cycles on CPU or GPU), ffmpeg with libvpx-vp9 and libx264, and Python's standard library. Runs Blender headless from a terminal; no Blender MCP server needed.
 metadata:
   author: viaalink
-  version: "1.0.0"
+  version: "1.1.0"
   tags: "blender,svg,logo,animation,butterfly,webm,3d,local-llm,bonsai"
 ---
 
@@ -88,4 +88,8 @@ a terminal and file access. Background: [models/bonsai-2.5.md](../../models/bons
   wings". The logo needs a gap between its halves, or the user has to split it in an editor.
 - **More than two wings, or a body in the middle**: every part left of the centre line goes to
   the left wing. A middle body then flaps with one side; say so.
+- **Colours**: fills set in CSS (`<style>`), in `style=""` or as `fill=` are all read, and
+  shapes are always filled. `parts_across_centre` in the REPORT counts parts that run across
+  the centre line: they move with one wing. Say so when it is above 0.
+- **Just a 3D logo**, without flying: use the skill `svg-logo-to-blender`.
 - **Text** in the SVG is not imported; ask for the logo with text converted to paths.

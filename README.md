@@ -46,6 +46,8 @@ cp -r 3d-skills/skills/svg-logo-to-3d ~/.hermes/skills/creative/
 
 ## Run `svg-logo-to-3d` with Hermes and a local model
 
+0. Install SolidCraft from [solidcraft.io](https://solidcraft.io) or its [releases page](https://github.com/tangency-labs/solidcraft/releases). The command-line tool `solidcraft-cli` comes with it.
+
 1. Add SolidCraft's MCP server to `~/.hermes/config.yaml`:
 
    ```yaml

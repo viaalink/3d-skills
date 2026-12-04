@@ -1,6 +1,6 @@
 ---
 name: svg-logo-to-3d
-description: Turn an SVG logo into a parametric, printable 3D plate in SolidCraft over MCP. The background colour becomes a plate, the other colours become raised relief; exports STL and STEP. Tuned for small local models such as Bonsai 2.5 27B.
+description: Turn an SVG logo into a parametric, printable 3D plate in SolidCraft over MCP. The background colour becomes a plate, the other colours become raised relief; exports STL and STEP. Works with small local models such as Bonsai 2.5 27B.
 license: MIT
 compatibility: Requires SolidCraft's MCP server (solidcraft-cli mcp, tested on SolidCraft 0.46.2) and Python 3 (standard library only). Tested with Hermes Agent and Bonsai 2.5 27B on llama.cpp.
 metadata:
@@ -28,6 +28,12 @@ The recipe below is tested on SolidCraft 0.46.2. **Do not explore** with `list_c
    once. Never send the same failing call twice.
 4. If a tool says the server is "unreachable": stop and tell the user. Do not sleep and retry.
 5. Parameter names are plain ASCII: `plaat_dikte` (plate thickness), `relief_hoogte` (relief height).
+
+## Small local models
+
+This skill is written so a 27B model can follow it: the script computes every number, and
+SolidCraft checks every stage. Load only the tools it needs (`solidcraft`, a terminal, file
+access). Background: [models/bonsai-2.5.md](../../models/bonsai-2.5.md).
 
 ## Steps
 

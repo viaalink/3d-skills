@@ -1,18 +1,18 @@
-# Bonsai Skills
+# Viaalink 3D & CAD Skills
 
-Agent skills ([agentskills.io](https://agentskills.io) format) written for small local models such as
-**Bonsai 2.5 27B**. Each skill moves the hard part (geometry, numbers, file formats) into a
-script, so the model only runs, checks and reports. They work with any agent that reads
-`SKILL.md` files: Hermes Agent, Claude Code, Codex, Cursor, Gemini CLI and others.
+Agent skills ([agentskills.io](https://agentskills.io) format) for 3D and CAD work in
+**SolidCraft** and **Blender**. Each skill moves the hard part (geometry, numbers, file formats)
+into a script, so the model only runs, checks and reports. That makes them work with small
+local models such as **Bonsai 2.5 27B**, and with any agent that reads `SKILL.md` files:
+Hermes Agent, Claude Code, Codex, Cursor, Gemini CLI and others.
 
 Made by [Viaalink](https://viaalink.com). Separate from the [Viaalink product skills](https://github.com/viaalink/skills).
-Not affiliated with PrismML, the makers of Bonsai.
 
 ## Skills
 
-| Skill | What it does |
-| :--- | :--- |
-| [`svg-logo-to-3d`](skills/svg-logo-to-3d/SKILL.md) | Turns an SVG logo into a parametric 3D plate in SolidCraft over MCP: background colour as the plate, the other colours as raised relief, STL and STEP export. |
+| Skill | Tool | What it does |
+| :--- | :--- | :--- |
+| [`svg-logo-to-3d`](skills/svg-logo-to-3d/SKILL.md) | SolidCraft | Turns an SVG logo into a parametric 3D plate: background colour as the plate, the other colours as raised relief, STL and STEP export. |
 
 ![Badge](docs/badge-v.gif) ![Ring](docs/ring.gif) ![Leaf](docs/blad.gif)
 
@@ -20,20 +20,28 @@ Not affiliated with PrismML, the makers of Bonsai.
 2 minutes each, volume within 0.02 % of the computed one. Shown in the logos' own colours; the
 model and the STL/STEP files have no colour.*
 
+## Models
+
+Each skill has a short "Small local models" section. What we learned per model is in
+[`models/`](models/):
+
+- [Bonsai 2.5 27B](models/bonsai-2.5.md): recipe instead of discovery, the script computes and
+  the model copies, few tools, and a fix for empty tool arguments with llama.cpp.
+
 ## Install
 
 Any agent that supports the skills CLI:
 
 ```bash
-npx skills add viaalink/bonsai-skills
+npx skills add viaalink/3d-skills
 ```
 
 Hermes Agent:
 
 ```bash
-git clone https://github.com/viaalink/bonsai-skills
+git clone https://github.com/viaalink/3d-skills
 mkdir -p ~/.hermes/skills/creative
-cp -r bonsai-skills/skills/svg-logo-to-3d ~/.hermes/skills/creative/
+cp -r 3d-skills/skills/svg-logo-to-3d ~/.hermes/skills/creative/
 ```
 
 ## Run `svg-logo-to-3d` with Hermes and a local model
@@ -47,7 +55,7 @@ cp -r bonsai-skills/skills/svg-logo-to-3d ~/.hermes/skills/creative/
        args: ["mcp", "--headless", "--compact", "--allow-path", "/path/to/work"]
    ```
 
-2. Start Hermes with the skill preloaded and only the tools it needs (this keeps the context small):
+2. Start Hermes with the skill preloaded and only the tools it needs:
 
    ```bash
    cd /path/to/work
@@ -63,17 +71,10 @@ cp -r bonsai-skills/skills/svg-logo-to-3d ~/.hermes/skills/creative/
    --plate 4 --relief 2. File names: logo-3d.
    ```
 
-### If every MCP call arrives empty
-
-SolidCraft's `params` argument is a free-form JSON object. Some agent versions add an empty
-`properties` list to such objects, and llama.cpp's tool-call grammar then only allows `{}`. The
-symptom is errors like "`name` is required" while the model did fill in the name. The fix is to
-mark free-form objects `additionalProperties: true` in the agent's schema clean-up.
-
 ## Develop
 
 ```bash
-python3 -m unittest discover tests   # runs the script on the example logos
+python3 -m unittest discover tests   # runs the scripts on the example files
 ```
 
 ## License
